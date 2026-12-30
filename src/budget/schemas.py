@@ -82,6 +82,15 @@ class TransactionOut(ORMModel):
     note: str | None
 
 
+class TransactionCsvImport(BaseModel):
+    csv: str = Field(min_length=1, max_length=200_000)
+
+
+class TransactionImportOut(BaseModel):
+    imported_count: int
+    transactions: list[TransactionOut]
+
+
 class BudgetSet(BaseModel):
     limit: Money
 

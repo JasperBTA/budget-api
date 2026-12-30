@@ -4,7 +4,14 @@ from fastapi import APIRouter, Query, status
 
 from budget.api.deps import CurrentUser
 from budget.db import SessionDep
-from budget.schemas import Id, Month, TransactionCreate, TransactionOut
+from budget.schemas import (
+    Id,
+    Month,
+    TransactionCreate,
+    TransactionCsvImport,
+    TransactionImportOut,
+    TransactionOut,
+)
 from budget.services import transactions
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
@@ -38,3 +45,14 @@ def create_transaction(
 @router.delete("/{transaction_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_transaction(transaction_id: Id, user: CurrentUser, session: SessionDep) -> None:
     transactions.delete(session, user.id, transaction_id)
+
+
+@router.post("/import", status_code=status.HTTP_201_CREATED)
+def import_transactions(
+    body: TransactionCsvImport, user: CurrentUser, session: SessionDep
+) -> TransactionImportOut:
+    created = transactions.import_csv(session, user.id, body.csv)
+    return TransactionImportOut(
+        imported_count=len(created),
+        transactions=[TransactionOut.model_validate(t) for t in created],
+    )
