@@ -165,3 +165,20 @@ def test_import_csv_users_are_isolated(
     assert response.status_code == 404
     assert response.json() == {"detail": "category not found: Food"}
     assert client.get("/transactions", headers=bob).json() == []
+
+
+@pytest.mark.parametrize(
+    "csv_payload",
+    [
+        f"occurred_on,category,amount,note\n2026-11-03,Food,10.00,{'a' * 135_000}\n",
+        'occurred_on,category,amount,note\n2026-11-03,Food,10.00,"unclosed',
+        "occurred_on,category,amount,note\n2026-11-03,Food,10.00,bad\x00note\n",
+    ],
+)
+def test_import_csv_malformed_or_nul_returns_422(
+    client: TestClient, alice: dict[str, str], food: int, csv_payload: str
+) -> None:
+    _ = food
+    response = client.post("/transactions/import", json={"csv": csv_payload}, headers=alice)
+    assert response.status_code == 422
+    assert client.get("/transactions", headers=alice).json() == []

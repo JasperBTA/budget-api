@@ -56,16 +56,22 @@ def _parse_date(raw: str, line_number: int) -> date:
 
 def parse_transactions_csv(raw_csv: str) -> list[ParsedCsvRow]:
     """Parse and validate CSV rows into typed domain records without touching the database."""
-    reader = csv.reader(io.StringIO(raw_csv.lstrip("\ufeff")))
+    if "\x00" in raw_csv:
+        raise ValueError("CSV input must not contain NUL bytes")
+
+    reader = csv.reader(io.StringIO(raw_csv.lstrip("\ufeff")), strict=True)
     header_raw: list[str] | None = None
     header_line = 0
 
-    for idx, row in enumerate(reader, start=1):
-        if not row or all(not cell.strip() for cell in row):
-            continue
-        header_raw = [cell.strip() for cell in row]
-        header_line = idx
-        break
+    try:
+        for idx, row in enumerate(reader, start=1):
+            if not row or all(not cell.strip() for cell in row):
+                continue
+            header_raw = [cell.strip() for cell in row]
+            header_line = idx
+            break
+    except csv.Error as exc:
+        raise ValueError(f"malformed CSV: {exc}") from exc
 
     if header_raw is None:
         raise ValueError("CSV input is empty")
@@ -85,41 +91,48 @@ def parse_transactions_csv(raw_csv: str) -> list[ParsedCsvRow]:
     col_index = {name: i for i, name in enumerate(header_raw)}
     parsed: list[ParsedCsvRow] = []
 
-    for line_no, row in enumerate(reader, start=header_line + 1):
-        if not row or all(not cell.strip() for cell in row):
-            continue
-        if len(row) != len(header_raw):
-            raise ValueError(f"line {line_no}: expected {len(header_raw)} columns, got {len(row)}")
-        if len(parsed) >= MAX_IMPORT_ROWS:
-            raise ValueError(f"CSV exceeds maximum of {MAX_IMPORT_ROWS} rows")
+    try:
+        for line_no, row in enumerate(reader, start=header_line + 1):
+            if not row or all(not cell.strip() for cell in row):
+                continue
+            if len(row) != len(header_raw):
+                raise ValueError(
+                    f"line {line_no}: expected {len(header_raw)} columns, got {len(row)}"
+                )
+            if len(parsed) >= MAX_IMPORT_ROWS:
+                raise ValueError(f"CSV exceeds maximum of {MAX_IMPORT_ROWS} rows")
 
-        occurred_on = _parse_date(row[col_index["occurred_on"]], line_no)
-        category_name = row[col_index["category"]].strip()
-        if not category_name:
-            raise ValueError(f"line {line_no}: category is required")
-        if len(category_name) > MAX_CATEGORY_LEN:
-            raise ValueError(
-                f"line {line_no}: category must be at most {MAX_CATEGORY_LEN} characters"
+            occurred_on = _parse_date(row[col_index["occurred_on"]], line_no)
+            category_name = row[col_index["category"]].strip()
+            if not category_name:
+                raise ValueError(f"line {line_no}: category is required")
+            if len(category_name) > MAX_CATEGORY_LEN:
+                raise ValueError(
+                    f"line {line_no}: category must be at most {MAX_CATEGORY_LEN} characters"
+                )
+
+            amount = _parse_amount(row[col_index["amount"]], line_no)
+
+            note: str | None = None
+            if "note" in col_index:
+                raw_note = row[col_index["note"]].strip()
+                if len(raw_note) > MAX_NOTE_LEN:
+                    raise ValueError(
+                        f"line {line_no}: note must be at most {MAX_NOTE_LEN} characters"
+                    )
+                note = raw_note or None
+
+            parsed.append(
+                ParsedCsvRow(
+                    line_number=line_no,
+                    occurred_on=occurred_on,
+                    category_name=category_name,
+                    amount=amount,
+                    note=note,
+                )
             )
-
-        amount = _parse_amount(row[col_index["amount"]], line_no)
-
-        note: str | None = None
-        if "note" in col_index:
-            raw_note = row[col_index["note"]].strip()
-            if len(raw_note) > MAX_NOTE_LEN:
-                raise ValueError(f"line {line_no}: note must be at most {MAX_NOTE_LEN} characters")
-            note = raw_note or None
-
-        parsed.append(
-            ParsedCsvRow(
-                line_number=line_no,
-                occurred_on=occurred_on,
-                category_name=category_name,
-                amount=amount,
-                note=note,
-            )
-        )
+    except csv.Error as exc:
+        raise ValueError(f"malformed CSV: {exc}") from exc
 
     if not parsed:
         raise ValueError("CSV contains no data rows")

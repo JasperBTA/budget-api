@@ -70,3 +70,25 @@ def test_exceeding_max_rows_rejected() -> None:
     ]
     with pytest.raises(ValueError, match=f"maximum of {MAX_IMPORT_ROWS} rows"):
         parse_transactions_csv("\n".join(lines))
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (
+            f"occurred_on,category,amount,note\n2026-12-01,Food,10.00,{'a' * 135_000}\n",
+            "malformed CSV",
+        ),
+        (
+            'occurred_on,category,amount,note\n2026-12-01,Food,10.00,"unclosed',
+            "malformed CSV",
+        ),
+        (
+            "occurred_on,category,amount,note\n2026-12-01,Food,10.00,bad\x00note\n",
+            "NUL bytes",
+        ),
+    ],
+)
+def test_malformed_csv_and_nul_bytes_raise_value_error(raw: str, expected: str) -> None:
+    with pytest.raises(ValueError, match=expected):
+        parse_transactions_csv(raw)
