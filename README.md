@@ -58,6 +58,7 @@ GET /reports/monthly?month=2026-11
 | `DELETE` | `/categories/{id}`                | Delete with its budgets (409 if it has transactions) |
 | `GET`    | `/transactions`                   | List; `?month=YYYY-MM&category_id=&limit=&offset=` |
 | `POST`   | `/transactions`                   | Record a transaction                 |
+| `POST`   | `/transactions/import`            | Bulk-import transactions from CSV (atomic) |
 | `DELETE` | `/transactions/{id}`              | Delete a transaction                 |
 | `PUT`    | `/budgets/{category_id}/{YYYY-MM}`| Set monthly limit                    |
 | `GET`    | `/reports/monthly?month=YYYY-MM`  | Monthly report                       |
